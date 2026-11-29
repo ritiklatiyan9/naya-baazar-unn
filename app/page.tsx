@@ -4,6 +4,8 @@ import { developer, enquiry, routes, siteLanguage, siteName, siteUrl } from "../
 import { marketImage, pageMetadata } from "../lib/site-metadata";
 import { Icon } from "./icons";
 import { MarketFacts } from "./MarketFacts";
+import HelixRibbonHero from "../components/ui/helix-ribbon-hero";
+import { photographs, renderPath } from "../src/gallery.js";
 import "./home.css";
 
 const title = "Naya Baazar, Unn, Shamli | Shops & Floor Plans";
@@ -13,6 +15,13 @@ export const metadata = pageMetadata(routes.home, title, description);
 
 const websiteId = siteUrl("/#website");
 const marketId = siteUrl("/#market");
+// ponytail: renders near 3:2 only; the ribbon stretches each image to 3:2, so 16:9 shots would squash
+const heroIds = [12, 3, 2, 16, 14, 13, 7, 9, 11, 15, 17];
+const heroProjects = heroIds.map(id => ({
+  src: renderPath(id, true),
+  srcSet: `${renderPath(id, true)} 640w, ${renderPath(id)} 1600w`,
+  title: photographs.find(([pid]) => pid === id)![1],
+}));
 const features = [
   {
     title: "Explore the map",
@@ -86,27 +95,29 @@ export default function Page() {
     <script type="application/ld+json" dangerouslySetInnerHTML={{
       __html: JSON.stringify(structuredData).replace(/</g, "\\u003c"),
     }} />
-    <section className="home-hero" aria-labelledby="home-title">
-      <div className="home-width home-hero-inner">
-        <div className="home-hero-content">
-          <p className="hero-location"><Icon name="pin" size={17}/> Unn, Shamli, Uttar Pradesh</p>
-          <h1 id="home-title">Naya Baazar <span>Made for Unn.</span></h1>
-          <p className="hero-description">An open-air market by Defence Garden, with two levels of shops around a landscaped courtyard.</p>
-          <div className="home-actions">
-            <Link className="home-button home-button-primary" href={routes.plans + "#model"} prefetch={false}><Icon name="cube" size={20}/>3D Model</Link>
-            <Link className="home-button home-button-outline" href={routes.plans}><Icon name="plan" size={19}/>Explore Map Layout</Link>
-          </div>
-        </div>
-      </div>
-      <picture className="home-hero-image">
-        <source media="(max-width: 700px)" srcSet="/media/market-watercolour-small.webp" />
-        <img src="/media/market-watercolour.webp" alt="Watercolour aerial view of Naya Baazar’s curved shopping arcades and central plaza" width="1659" height="948" fetchPriority="high" />
-      </picture>
-      <div className="home-width hero-facts">
-        <MarketFacts shopCount={plan.length}/>
+    <HelixRibbonHero
+      className="home-helix"
+      greeting="Naya Baazar"
+      name="Made for Unn"
+      portrait="/media/market-hero-mobile.webp"
+      portraitAlt="Shoppers walking past Naya Baazar’s curved two-storey arcade"
+      projects={heroProjects}
+      brand={siteName}
+      links={[]}
+      cta={{ label: "Call " + enquiry.display, href: enquiry.href }}
+      count={`( ${plan.length} shops )`}
+      bio="An open-air market by Defence Garden in Unn, Shamli, with two levels of shops around a landscaped courtyard."
+      background="#293d2c"
+      foreground="#f4eedf"
+    />
+    <div className="home-width hero-facts">
+      <MarketFacts shopCount={plan.length}/>
+      <div className="home-actions">
+        <Link className="home-button home-button-primary" href={routes.plans + "#model"} prefetch={false}><Icon name="cube" size={20}/>3D Model</Link>
+        <Link className="home-button home-button-outline" href={routes.plans}><Icon name="plan" size={19}/>Explore Map Layout</Link>
         <Link className="hero-tour" href={routes.walkthrough}><Icon name="film" size={19}/>Watch the walkthrough</Link>
       </div>
-    </section>
+    </div>
 
     <section className="home-explore" aria-labelledby="explore-title">
       <div className="home-width">

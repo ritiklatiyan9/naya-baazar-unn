@@ -4,7 +4,7 @@ import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } fro
 import type { FormEvent, ReactNode } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { enquiry, routes } from "../lib/site";
+import { routes, whatsapp } from "../lib/site";
 import plan from "../src/plan-data.json";
 import { Icon } from "./icons";
 import ShopManager, { type BookingStatus as Status, type ShopRecord as Availability } from "./ShopManager";
@@ -142,6 +142,34 @@ function Login({onClose,onUser}:{onClose:()=>void;onUser:(user:User)=>void}) {
   </dialog>;
 }
 
+// ponytail: no backend; the enquiry opens WhatsApp prefilled and the visitor taps Send.
+// Upgrade path: POST to an /api route that relays through the WhatsApp Business API.
+function Enquiry({onClose}:{onClose:()=>void}) {
+  const ref = useRef<HTMLDialogElement>(null);
+  useEffect(() => {
+    const el = ref.current;
+    el?.showModal();
+    if (window.matchMedia("(pointer: fine)").matches) el?.querySelector("input")?.focus();
+    return () => el?.close();
+  }, []);
+  function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const data = new FormData(event.currentTarget);
+    const text = `Naya Baazar enquiry\nName: ${data.get("name")}\nMobile: ${data.get("phone")}\nQuery: ${data.get("query")}`;
+    window.open(`https://wa.me/${whatsapp.number}?text=${encodeURIComponent(text)}`, "_blank", "noopener");
+    onClose();
+  }
+  return <dialog ref={ref} className="login-dialog enquiry-dialog" aria-labelledby="enquiry-heading" onCancel={onClose} onClick={e=>{if(e.target===e.currentTarget)onClose();}}>
+    <div className="dialog-body"><div className="dialog-top"><img src="/favicon.svg" width="46" height="46" alt=""/><button className="icon-button" type="button" onClick={onClose} aria-label="Close enquiry"><Icon name="close"/></button></div>
+      <h2 id="enquiry-heading">Enquire about a shop</h2><p>Tell us who you are and what you would like to know. Your message opens in WhatsApp, addressed to {whatsapp.display}.</p>
+      <form onSubmit={submit}><label>Name<input name="name" autoComplete="name" maxLength={80} required/></label>
+      <label>Mobile number<input name="phone" type="tel" inputMode="tel" autoComplete="tel" pattern="\+?[0-9 ]{10,15}" title="A 10-digit mobile number, with or without +91" required/></label>
+      <label>Your query<textarea name="query" rows={4} maxLength={600} required/></label>
+      <button className="primary-button">Send on WhatsApp</button></form>
+    </div>
+  </dialog>;
+}
+
 function ShopDetails({unit,record,admin,onBack,onManage}:{unit:Unit;record?:Availability;admin:boolean;onBack?:()=>void;onManage:()=>void}) {
   return <div className="shop-details">
     {onBack && <button className="back-link" onClick={onBack}><Icon name="back" size={14}/> Shop directory</button>}
@@ -175,6 +203,7 @@ export default function ProjectAtlas({ children }: { children: ReactNode }) {
   const [floor,setFloor] = useState<Floor>("ground");
   const [selected,setSelected] = useState<number|null>(null);
   const [managerOpen,setManagerOpen] = useState(false);
+  const [enquiryOpen,setEnquiryOpen] = useState(false);
   const [notice,setNotice] = useState("");
   const onHome = pathname === routes.home;
   const inLayout = pathname === routes.plans;
@@ -262,10 +291,10 @@ export default function ProjectAtlas({ children }: { children: ReactNode }) {
             <button type="button" className="header-manage" onClick={openManagement} aria-haspopup="dialog" title="Manage shops">
               <Icon name={user ? "shops" : "lock"} size={16}/><span>Manage shops</span>
             </button>
-            <a className="enquiry" href={enquiry.href} title="Enquire by phone">
+            <button type="button" className="enquiry" onClick={()=>setEnquiryOpen(true)} aria-haspopup="dialog" title="Send an enquiry">
               <span className="enquiry-label">Enquire</span>
               <span className="enquiry-icon"><Icon name="phone" size={15}/></span>
-            </a>
+            </button>
           </div>
         </div>
       </div>
@@ -301,7 +330,8 @@ export default function ProjectAtlas({ children }: { children: ReactNode }) {
       </div>
       {sheetUnit && <ShopSheet unit={sheetUnit} record={inventory[sheetUnit.id]} admin={!!user} onClose={()=>setSelected(null)} onManage={openManagement}/>}
     </main>
-    <footer className="site-footer"><div><img src="/favicon.svg" alt="" width="24" height="24"/><span>Naya Baazar <b>·</b> Defence Garden</span></div><button className="staff-login" onClick={()=>user?void logout():openManagement()}><Icon name={user?"logout":"lock"} size={13}/>{user?"Staff sign out":"Staff login"}</button></footer>
+    <footer className="site-footer"><div><img src="/favicon.svg" alt="" width="24" height="24"/><span>Naya Baazar <b>·</b> Defence Garden <b>·</b> <a href="https://www.defencegarden.com/" target="_blank" rel="noopener">www.defencegarden.com</a></span></div><button className="staff-login" onClick={()=>user?void logout():openManagement()}><Icon name={user?"logout":"lock"} size={13}/>{user?"Staff sign out":"Staff login"}</button></footer>
+    {enquiryOpen && <Enquiry onClose={()=>setEnquiryOpen(false)}/>}
     {managerOpen && !sessionReady && <div className="session-loading" role="status">Checking staff session…</div>}
     {managerOpen && sessionReady && (user
       ? <ShopManager initialId={selected ?? (floor === "ground" ? 1 : 112)} records={inventory} network={network} onSave={save} onRefresh={()=>void refresh()} onClose={()=>setManagerOpen(false)} onLocate={locateShop}/>

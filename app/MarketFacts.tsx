@@ -1,6 +1,6 @@
 import { Icon } from "./icons";
 
-export function MarketFacts({shopCount}: {shopCount: number}) {
+export function MarketFacts({shopCount}: {shopCount: number | string}) {
   return <section className="market-facts" aria-label="Project at a glance">
     <div className="facts-inner">
       <div><Icon name="shops"/><p><strong>{shopCount}</strong><span>Retail shops</span></p></div>

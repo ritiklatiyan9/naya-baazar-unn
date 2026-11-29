@@ -17,16 +17,17 @@
   color-scheme: light;
   --atlas-sans: "Mona Sans", system-ui, -apple-system, BlinkMacSystemFont, "Helvetica Neue", Arial, sans-serif;
   --atlas-display: "Noto Serif Display", Georgia, serif;
-  --paper: #f4eedf;
-  --surface: #fffdf5;
-  --ink: #25342a;
-  --body: #424c40;
-  --muted: #586252;
-  --line: #d9d6c4;
-  --tint: #eaeadd;
-  --accent: #3e653d;
-  --forest: #293d2c;
-  --brass: #785f3d;
+  /* Burgundy theme. --forest keeps its name (used site-wide) but now holds the deep burgundy. */
+  --paper: #f6efe9;
+  --surface: #fffaf6;
+  --ink: #3a0e1c;
+  --body: #4d3238;
+  --muted: #6f555b;
+  --line: #e5d5d0;
+  --tint: #f1e3df;
+  --accent: #8c2441;
+  --forest: #5a1328;
+  --brass: #8a5a3c;
   --gutter: clamp(1rem, 4vw, 5.5rem);
   --phone-gutter: 1rem;
   --ease-out: cubic-bezier(.22, 1, .36, 1);
@@ -99,7 +100,7 @@ a { color: inherit; }
 .main-nav a[aria-current] { font-weight: 680; text-decoration: underline; text-underline-offset: .4em; }
 .header-manage { gap: .42rem; padding: .5rem .72rem; border: 1px solid transparent; background: transparent; color: var(--muted); }
 .header-manage:hover { background: var(--tint); color: var(--ink); }
-.enquiry { gap: .55rem; padding: .35rem .8rem; background: var(--forest); color: var(--surface); font-weight: 640; }
+.enquiry { gap: .55rem; padding: .35rem .8rem; border: 0; background: var(--forest); color: var(--surface); font-weight: 640; }
 .enquiry:hover { background: var(--accent); }
 .enquiry-icon { display: grid; flex: none; place-items: center; }
 .download-short, .mobile-shop-search { display: none; }

@@ -42,6 +42,12 @@ export interface HelixRibbonHeroProps {
   cta?: { label: string; href: string }
   /** Small label beside the headline. */
   count?: string
+  /** Script word laid over the end of the second line (font: --hrh-script). */
+  accent?: string
+  /** Call to action set under the second line; fades with the headline. */
+  action?: React.ReactNode
+  /** Shown at the foot of the stage once the ribbon has risen, gone before the grid lands. */
+  interlude?: React.ReactNode
   bio?: string
   scrollHint?: string
   /** Field colour. */
@@ -95,9 +101,12 @@ export const PHASE = {
   grid: [0.53, 0.63],
   gridStagger: 0.026,
   gridScroll: [0.8, 1],
+  /** interlude: fade in a→b, out c→d (the lower stage is empty then) */
+  mid: [0.32, 0.38, 0.5, 0.545],
   /** reduced motion: fades in place instead */
   calmOut: [0.04, 0.2],
   calmIn: [0.42, 0.58],
+  calmMid: [0.2, 0.26, 0.36, 0.42],
 }
 
 /** Cards per helix turn, and the turn's rise in card heights. */
@@ -161,6 +170,12 @@ const CSS = [
   ".hrh-foot{position:absolute;left:0;right:0;bottom:0;z-index:4;display:flex;align-items:flex-end;justify-content:space-between;gap:24px;padding:var(--hrh-g)}",
   ".hrh-bio{margin:0;max-width:24em;font-size:clamp(14px,1.3vw,19px);font-weight:600;line-height:1.22;letter-spacing:-0.01em}",
   ".hrh-hint{font-size:13px;font-weight:700;letter-spacing:.02em;text-transform:uppercase;line-height:1;white-space:nowrap}",
+  ".hrh-accent{position:absolute;right:-.04em;top:.6em;font-family:var(--hrh-script,cursive);font-size:.74em;font-weight:400;line-height:1;letter-spacing:0;text-transform:none;white-space:nowrap;transform:rotate(-8deg);transform-origin:100% 50%;pointer-events:none}",
+  ".hrh-root[data-ready=true] .hrh-accent{animation:hrh-fade 1s ease-out .9s both}",
+  ".hrh-action{position:absolute;left:0;top:0;z-index:6}",
+  ".hrh-root:not([data-ready=true]) .hrh-action{visibility:hidden}",
+  ".hrh-root[data-ready=true] .hrh-action>*{animation:hrh-fade .7s ease-out .8s both}",
+  ".hrh-mid{position:absolute;left:0;right:0;bottom:0;z-index:4;padding:var(--hrh-g);visibility:hidden}",
   ".hrh-count{position:absolute;left:0;top:0;z-index:3;font-size:13px;font-weight:700;letter-spacing:.02em;text-transform:uppercase;line-height:1;white-space:nowrap}",
   ".hrh-grid{position:absolute;inset:0;z-index:5;pointer-events:none}",
   ".hrh-card{position:absolute;left:0;top:0;opacity:0}",
@@ -192,6 +207,9 @@ export default function HelixRibbonHero({
   links = DEFAULT_LINKS,
   cta = { label: "Book a call", href: "#" },
   count = "( 12 projects )",
+  accent,
+  action,
+  interlude,
   bio = "A designer and front-end developer making interfaces, identities and motion.",
   scrollHint = "Scroll down",
   background = "#f2140c",
@@ -209,6 +227,8 @@ export default function HelixRibbonHero({
   const l2Ref = React.useRef(null as HTMLDivElement | null)
   const portRef = React.useRef(null as HTMLDivElement | null)
   const countRef = React.useRef(null as HTMLDivElement | null)
+  const actionRef = React.useRef(null as HTMLDivElement | null)
+  const midRef = React.useRef(null as HTMLDivElement | null)
   const footRef = React.useRef(null as HTMLDivElement | null)
   const gridRef = React.useRef(null as HTMLDivElement | null)
   // The ribbon's lower end leaves the screen last, while the grid lands, so
@@ -226,8 +246,13 @@ export default function HelixRibbonHero({
     const go = () => live && setReady(true)
     const fonts = typeof document !== "undefined" ? document.fonts : undefined
     const t = window.setTimeout(go, 2500)
+    // wait for whichever faces the CSS gives the headline and the chrome, so overrides work
+    const face = (el: HTMLElement | null, size: string) => {
+      const c = el && getComputedStyle(el)
+      return c ? c.fontWeight + " " + size + " " + c.fontFamily : "400 " + size + " sans-serif"
+    }
     if (fonts) {
-      Promise.all([fonts.load("400 100px Anton"), fonts.load("700 13px 'Inter Tight'")])
+      Promise.all([fonts.load(face(l1Ref.current, "100px")), fonts.load(face(stageRef.current, "13px"))])
         .catch(() => undefined)
         .then(go)
     } else go()
@@ -249,6 +274,8 @@ export default function HelixRibbonHero({
     const countEl = countRef.current
     const foot = footRef.current
     const grid = gridRef.current
+    const act = actionRef.current
+    const mid = midRef.current
     if (!ready || !root || !stage || !view || !group || !screw || !l1 || !l2 || !port || !countEl || !foot || !grid) return
     const slices = Array.from(screw.children) as HTMLDivElement[]
     const cards = Array.from(grid.children) as HTMLDivElement[]
@@ -309,15 +336,25 @@ export default function HelixRibbonHero({
       l2.style.fontSize = "100px"
       const w1 = l1.offsetWidth
       const w2 = l2.offsetWidth
-      // Anton's cap height and its baseline in a line-height: 1 box, as
-      // fractions of the font size (measured from rendered ink).
-      const cap = 0.86
-      const base = 0.925
+      // The face's cap height (ink of "H") and its baseline in the line-height: 1
+      // box, as fractions of the font size, measured so any headline face fits.
+      // Falls back to Anton's numbers where canvas text metrics are missing.
+      const hs = getComputedStyle(l1)
+      const ctx = document.createElement("canvas").getContext("2d")
+      if (ctx) ctx.font = hs.fontWeight + " 100px " + hs.fontFamily
+      const cap = (ctx ? ctx.measureText("H").actualBoundingBoxAscent : 0) / 100 || 0.86
+      const probe = document.createElement("span")
+      probe.style.cssText = "display:inline-block;width:0;height:0"
+      l1.appendChild(probe)
+      const base = probe.offsetTop / 100 || 0.925
+      l1.removeChild(probe)
       const lead1 = l1.querySelector("[data-lead]") as HTMLElement | null
       const o2 = lead1 ? lead1.offsetWidth / 100 : 0.5
       const pw = cap * 0.8
       const gap = 0.06
-      const lg = cap * 0.1
+      // line two's ascenders (d, f, l) can rise above the caps; open the gap by that much
+      const asc2 = ctx ? ctx.measureText(hs.textTransform === "uppercase" ? name.toUpperCase() : name).actualBoundingBoxAscent / 100 : cap
+      const lg = cap * 0.1 + Math.max(0, asc2 - cap)
       const bw = Math.max(w1 / 100 + gap + pw, o2 + w2 / 100)
       const bh = cap * 2 + lg
       const f = Math.min((mobile ? 0.9 : 0.8) * W / bw, (mobile ? 0.36 : 0.47) * H / bh)
@@ -346,6 +383,11 @@ export default function HelixRibbonHero({
       } else {
         countEl.style.left = px(W / 2 + left)
         countEl.style.top = px(H / 2 + baseline2 - ch)
+      }
+      // the action hangs under the second line (under the count on phones)
+      if (act) {
+        act.style.left = px(W / 2 + (mobile ? left : L.l2x))
+        act.style.top = px(H / 2 + baseline2 + (mobile ? 22 + ch + 18 : capH * 0.34))
       }
 
       // grid
@@ -398,9 +440,23 @@ export default function HelixRibbonHero({
       const bioT = calm ? 1 - out : seg(p, PHASE.bio[0], PHASE.bio[1])
       foot.style.opacity = String(1 - bioT)
       foot.style.transform = "translateY(" + px(bioT * 40) + ")"
+      // a faded layer must not swallow clicks meant for what sits under it
+      foot.style.visibility = bioT >= 1 ? "hidden" : "visible"
       const cT = calm ? 1 - out : seg(p, PHASE.split[0], PHASE.split[0] + 0.08)
       countEl.style.opacity = String(1 - cT)
       countEl.style.transform = "translateX(" + px(-cT * 30) + ")"
+      if (act) {
+        act.style.opacity = String(1 - cT)
+        act.style.transform = "translateY(" + px(cT * 24) + ")"
+        act.style.visibility = cT >= 1 ? "hidden" : ""
+      }
+      if (mid) {
+        const [a, b, c, d] = calm ? PHASE.calmMid : PHASE.mid
+        const t = seg(p, a, b) * (1 - seg(p, c, d))
+        mid.style.opacity = String(t)
+        mid.style.transform = "translateY(" + px((1 - t) * 18) + ")"
+        mid.style.visibility = t > 0 ? "visible" : "hidden"
+      }
 
       // helix
       const hx = helix(p)
@@ -589,6 +645,7 @@ export default function HelixRibbonHero({
             </div>
             <div ref={l2Ref} className="hrh-line" aria-hidden="true">
               {letters(name, 0.3)}
+              {accent && <span className="hrh-accent">{accent}</span>}
             </div>
             <div ref={groupRef} className="hrh-group" aria-hidden="true" style={{ visibility: "hidden" }}>
               <div ref={screwRef} className="hrh-screw">
@@ -607,6 +664,18 @@ export default function HelixRibbonHero({
             {count}
           </span>
         </div>
+
+        {action && (
+          <div ref={actionRef} className="hrh-action">
+            {action}
+          </div>
+        )}
+
+        {interlude && (
+          <div ref={midRef} className="hrh-mid">
+            {interlude}
+          </div>
+        )}
 
         <div ref={gridRef} className="hrh-grid">
           {tiles.map((pr, i) => (

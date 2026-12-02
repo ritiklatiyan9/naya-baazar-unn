@@ -2,11 +2,12 @@
 
 import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 import Image from "next/image";
-import { bookingAmount, bookingAmountLabel } from "../lib/shop-booking";
+import { formatBookingAmount, isBookingAmount } from "../lib/shop-booking";
 import { Icon } from "./icons";
 
 type PaymentStatus = "checkout" | "processing" | "pending" | "booked" | "review_required" | "expired" | "refunded";
-type Phase = Exclude<PaymentStatus, "checkout" | "expired"> | "details" | "opening" | "razorpay" | "checking";
+type Phase = Exclude<PaymentStatus, "checkout" | "expired"> | "details" | "resume" | "opening" | "razorpay" | "checking";
+type PaymentState = { status: PaymentStatus; amount?: number };
 type PaymentProof = {
   razorpay_order_id: string;
   razorpay_payment_id: string;
@@ -22,7 +23,7 @@ type Razorpay = new (options: {
   name: string;
   description: string;
   order_id: string;
-  prefill: { name: string; email: string; contact: string };
+  prefill?: { name: string; email: string; contact: string };
   theme: { color: string };
   modal: { confirm_close: boolean; ondismiss: () => void };
   handler: (result: PaymentProof) => void;
@@ -30,6 +31,7 @@ type Razorpay = new (options: {
 type Props = {
   shopId: number;
   shopName: string;
+  bookingAmount: number | null;
   initialRequestId?: string;
   canStart: boolean;
   onRequestChange: (shopId: number, requestId?: string) => void;
@@ -109,16 +111,18 @@ function loadRazorpay() {
 }
 
 export default function ShopCheckout({
-  shopId, shopName, initialRequestId, canStart, onRequestChange, onRefresh, onClose,
+  shopId, shopName, bookingAmount, initialRequestId, canStart, onRequestChange, onRefresh, onClose,
 }: Props) {
   const dialog = useRef<HTMLDialogElement>(null);
   const firstRequestId = useRef(initialRequestId);
   const request = useRef(initialRequestId);
   const proof = useRef<PaymentProof | undefined>(undefined);
   const opened = useRef(false);
+  const activeCheckout = useRef<symbol | undefined>(undefined);
   const [phase, setPhase] = useState<Phase>(initialRequestId ? "checking" : "details");
   const [message, setMessage] = useState("");
   const [buyerDetails, setBuyerDetails] = useState<Buyer>();
+  const [reservedAmount, setReservedAmount] = useState<number>();
   const [paymentReference, setPaymentReference] = useState<string>();
   const busy = phase === "opening" || phase === "checking" || phase === "razorpay";
 
@@ -127,16 +131,18 @@ export default function ShopCheckout({
     onRequestChange(shopId, id);
   }, [onRequestChange, shopId]);
 
-  const updateStatus = useCallback((status: PaymentStatus) => {
+  const updateStatus = useCallback(({ status, amount }: PaymentState) => {
     setMessage("");
     if (status === "checkout") {
-      setPhase(proof.current ? "processing" : "details");
+      if (isBookingAmount(amount)) setReservedAmount(amount);
+      setPhase(proof.current ? "processing" : "resume");
       return;
     }
     if (status === "expired") {
       if (proof.current) setPhase("review_required");
       else {
         rememberRequest(undefined);
+        setReservedAmount(undefined);
         setPhase("details");
         setMessage("The previous checkout expired. Start again once the shop is available.");
       }
@@ -152,9 +158,9 @@ export default function ShopCheckout({
     element?.showModal();
     const id = firstRequestId.current;
     if (id) {
-      void postBooking<{ status: PaymentStatus }>("payments/status", { requestId: id }, controller.signal)
+      void postBooking<PaymentState>("payments/status", { requestId: id }, controller.signal)
         .then((result) => {
-          if (!controller.signal.aborted) updateStatus(result.status);
+          if (!controller.signal.aborted) updateStatus(result);
         })
         .catch((error) => {
           if (controller.signal.aborted) return;
@@ -181,10 +187,10 @@ export default function ShopCheckout({
       const id = request.current;
       if (!id || controller.signal.aborted) return;
       try {
-        const result = await postBooking<{ status: PaymentStatus }>("payments/status", { requestId: id }, controller.signal);
+        const result = await postBooking<PaymentState>("payments/status", { requestId: id }, controller.signal);
         if (controller.signal.aborted) return;
         if (result.status !== "processing") {
-          updateStatus(result.status);
+          updateStatus(result);
           if (result.status !== "checkout" || !proof.current) return;
         }
       } catch {
@@ -200,8 +206,8 @@ export default function ShopCheckout({
     setPhase("checking");
     setMessage("");
     try {
-      const result = await postBooking<{ status: PaymentStatus }>("payments/verify", { requestId: id, ...payment });
-      updateStatus(result.status);
+      const result = await postBooking<PaymentState>("payments/verify", { requestId: id, ...payment });
+      updateStatus(result);
     } catch (error) {
       if (error instanceof BookingError && error.code === "HOLD_EXPIRED") {
         setPhase("review_required");
@@ -220,48 +226,51 @@ export default function ShopCheckout({
     setPhase("checking");
     setMessage("");
     try {
-      const result = await postBooking<{ status: PaymentStatus }>("payments/status", { requestId: id });
-      updateStatus(result.status);
+      const result = await postBooking<PaymentState>("payments/status", { requestId: id });
+      updateStatus(result);
     } catch (error) {
       setPhase("processing");
       setMessage(error instanceof Error ? error.message : "Could not check the payment status.");
     }
   }
 
-  async function submit(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    if (opened.current || !canStart) return;
+  async function prepareCheckout(
+    id: string, path: "orders" | "checkout/resume", fields: object, buyer?: Buyer,
+  ) {
+    if (opened.current) return;
     opened.current = true;
     setPhase("opening");
     setMessage("");
-    const data = new FormData(event.currentTarget);
-    const buyer: Buyer = {
-      name: String(data.get("name") ?? "").trim(),
-      phone: String(data.get("phone") ?? "").replace(/[\s-]/g, ""),
-      email: String(data.get("email") ?? "").trim(),
-    };
-    setBuyerDetails(buyer);
+    let retryPhase: "details" | "resume" = path === "orders" ? "details" : "resume";
     try {
-      const id = request.current ?? crypto.randomUUID();
-      rememberRequest(id);
-      const order = await postBooking<Order | { status: Exclude<PaymentStatus, "checkout"> }>("orders", {
-        shopId, requestId: id, ...buyer,
+      const order = await postBooking<Order | { status: Exclude<PaymentStatus, "checkout"> }>(path, {
+        shopId, requestId: id, ...fields,
       });
       if (order.status !== "checkout") {
         opened.current = false;
-        updateStatus(order.status);
+        updateStatus(order);
         return;
       }
-      if (order.amount !== bookingAmount || order.currency !== "INR" ||
+      if (!isBookingAmount(order.amount) || order.currency !== "INR" ||
           !/^order_[a-z\d]+$/i.test(order.orderId) || !/^rzp_(test|live)_[a-z\d]+$/i.test(order.keyId)) {
         throw new Error("The payment amount or checkout details could not be confirmed.");
       }
+      retryPhase = "resume";
+      setReservedAmount(order.amount);
       onRefresh();
+      if (path === "orders" && order.amount !== bookingAmount) {
+        opened.current = false;
+        setPhase("resume");
+        setMessage("Review the amount shown above for your existing order before reopening Razorpay.");
+        return;
+      }
       const Razorpay = await loadRazorpay();
       const secondsRemaining = order.expiresAt ? Math.floor((Date.parse(order.expiresAt) - Date.now()) / 1000) : undefined;
       if (secondsRemaining !== undefined && (!Number.isFinite(secondsRemaining) || secondsRemaining <= 0)) {
         throw new BookingError("The checkout hold has expired. Start again once the shop is available.", "HOLD_EXPIRED");
       }
+      const launch = Symbol();
+      activeCheckout.current = launch;
       const checkout = new Razorpay({
         key: order.keyId,
         amount: order.amount,
@@ -270,23 +279,24 @@ export default function ShopCheckout({
         timeout: secondsRemaining,
         name: "Naya Baazar",
         description: `${shopName} booking payment`,
-        prefill: {
+        prefill: buyer ? {
           name: buyer.name, email: buyer.email,
           contact: buyer.phone.startsWith("+") ? buyer.phone : `+91${buyer.phone}`,
-        },
+        } : undefined,
         theme: { color: "#375f43" },
         modal: {
           confirm_close: true,
           ondismiss: () => {
-            if (proof.current) return;
+            if (proof.current || activeCheckout.current !== launch) return;
+            activeCheckout.current = undefined;
             opened.current = false;
-            setPhase("details");
-            setMessage("Checkout closed. You can continue with the same payment order while the shop is held.");
+            setPhase("resume");
             if (!dialog.current?.open) dialog.current?.showModal();
             onRefresh();
           },
         },
         handler: (result) => {
+          activeCheckout.current = undefined;
           proof.current = result;
           setPaymentReference(result.razorpay_payment_id);
           opened.current = false;
@@ -298,17 +308,41 @@ export default function ShopCheckout({
       dialog.current?.close();
       checkout.open();
     } catch (error) {
+      activeCheckout.current = undefined;
       opened.current = false;
-      setPhase("details");
-      if (error instanceof BookingError && (error.code === "HOLD_EXPIRED" || error.code === "SHOP_UNAVAILABLE")) {
+      if (error instanceof BookingError && ["HOLD_EXPIRED", "SHOP_UNAVAILABLE", "CHECKOUT_AMOUNT_CHANGED", "GATEWAY_AMOUNT_LIMIT", "REQUEST_NOT_FOUND"].includes(error.code ?? "")) {
         rememberRequest(undefined);
+        setReservedAmount(undefined);
+        retryPhase = "details";
         onRefresh();
       }
+      setPhase(retryPhase);
       setMessage(error instanceof Error ? error.message : "Could not open checkout.");
       if (!dialog.current?.open) dialog.current?.showModal();
     }
   }
 
+  function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (opened.current || !canStart || bookingAmount === null) return;
+    const data = new FormData(event.currentTarget);
+    const buyer: Buyer = {
+      name: String(data.get("name") ?? "").trim(),
+      phone: String(data.get("phone") ?? "").replace(/[\s-]/g, ""),
+      email: String(data.get("email") ?? "").trim(),
+    };
+    setBuyerDetails(buyer);
+    const id = request.current ?? crypto.randomUUID();
+    rememberRequest(id);
+    void prepareCheckout(id, "orders", { quotedAmount: bookingAmount, ...buyer }, buyer);
+  }
+
+  function refreshQr() {
+    const id = request.current;
+    if (id) void prepareCheckout(id, "checkout/resume", {}, buyerDetails);
+  }
+
+  const amountLabel = bookingAmount === null ? null : formatBookingAmount(bookingAmount);
   return <dialog ref={dialog} className="login-dialog checkout-dialog" aria-labelledby="checkout-heading"
     onCancel={event => { event.preventDefault(); if (!busy) onClose(); }}>
     <div className="dialog-body">
@@ -319,20 +353,28 @@ export default function ShopCheckout({
         </button>
       </div>
       <h2 id="checkout-heading">{shopName} booking</h2>
-      {(phase === "details" || phase === "opening") && <>
-        <p>Pay <strong>{bookingAmountLabel}</strong> with Razorpay to request this shop. The booking is confirmed after approval.</p>
+      {phase === "details" && <>
+        {amountLabel && <p>Pay <strong>{amountLabel}</strong> with Razorpay to request this shop. The booking is confirmed after approval.</p>}
         <form onSubmit={submit}>
           <label>Full name<input name="name" autoComplete="name" minLength={2} maxLength={120} defaultValue={buyerDetails?.name} required /></label>
           <label>Mobile number<input name="phone" type="tel" autoComplete="tel" inputMode="tel"
             pattern="(?:\+91[ ]?)?[6-9][0-9]{9}" title="Enter a 10-digit Indian mobile number, optionally starting with +91" defaultValue={buyerDetails?.phone} required /></label>
           <label>Email address<input name="email" type="email" autoComplete="email" maxLength={254} defaultValue={buyerDetails?.email} required /></label>
           {message && <p className="error-text" role="status">{message}</p>}
-          <button type="submit" className="primary-button" disabled={busy || !canStart}>
-            {phase === "opening" ? "Preparing checkout…" : `Continue to pay ${bookingAmountLabel}`}
+          <button type="submit" className="primary-button" disabled={!canStart || amountLabel === null}>
+            {amountLabel ? `Continue to pay ${amountLabel}` : "Continue to Razorpay"}
           </button>
         </form>
+        {canStart && <p className="checkout-message">If your QR expires, close Razorpay and choose <strong>Get a fresh QR</strong> here.</p>}
         {!canStart && <p className="checkout-message">Payment is currently unavailable for this shop.</p>}
       </>}
+      {phase === "opening" && <p role="status" className="checkout-message">Preparing Razorpay checkout…</p>}
+      {phase === "resume" && <div className="checkout-result">
+        {reservedAmount !== undefined && <p>Booking payment <strong>{formatBookingAmount(reservedAmount)}</strong></p>}
+        <p>Open a new Razorpay checkout window for this booking to get a fresh UPI QR or choose another payment method.</p>
+        {message && <p className="error-text" role="status">{message}</p>}
+        <button type="button" className="primary-button" onClick={refreshQr}>Get a fresh QR</button>
+      </div>}
       {phase === "checking" && <p role="status" className="checkout-message">Checking payment status…</p>}
       {Object.hasOwn(paymentMessages, phase) && <div className="checkout-result">
         <p role="status">{paymentMessages[phase as keyof typeof paymentMessages]}</p>
@@ -341,9 +383,12 @@ export default function ShopCheckout({
         <button type="button" className="primary-button" onClick={phase === "processing" ? () => void checkAgain() : onClose}>
           {phase === "processing" ? "Check payment status" : "Done"}
         </button>
+        {phase === "processing" && canStart && !proof.current && reservedAmount === undefined
+          && <button type="button" className="outline-button" onClick={() => setPhase("details")}>Return to booking details</button>}
         {phase === "refunded" && canStart && <button type="button" className="outline-button" onClick={() => {
           rememberRequest(undefined);
           proof.current = undefined;
+          setReservedAmount(undefined);
           setPaymentReference(undefined);
           setPhase("details");
         }}>Start a new booking</button>}

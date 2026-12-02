@@ -1,6 +1,7 @@
 const routes = new Map([
   ["/api/shops", { method: "GET", path: "shops" }],
   ["/api/orders", { method: "POST", path: "orders" }],
+  ["/api/checkout/resume", { method: "POST", path: "checkout/resume" }],
   ["/api/payments/verify", { method: "POST", path: "payments/verify" }],
   ["/api/payments/status", { method: "POST", path: "payments/status" }],
 ]);

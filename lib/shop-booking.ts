@@ -1,5 +1,12 @@
-export const bookingAmount = 10_000_000;
-export const bookingAmountLabel = "₹1,00,000";
+const inr = new Intl.NumberFormat("en-IN", {
+  style: "currency", currency: "INR", minimumFractionDigits: 0, maximumFractionDigits: 2,
+});
+
+export function isBookingAmount(value: unknown): value is number {
+  return typeof value === "number" && Number.isSafeInteger(value) && value >= 100;
+}
+
+export const formatBookingAmount = (paise: number) => inr.format(paise / 100);
 
 const shopStatusLabels = {
   available: "Available",

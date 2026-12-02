@@ -10,7 +10,7 @@ export const formatBookingAmount = (paise: number) => inr.format(paise / 100);
 
 const shopStatusLabels = {
   available: "Available",
-  pending: "Pending",
+  pending: "Paid · awaiting approval",
   booked: "Booked",
   unavailable: "Unavailable",
 } as const;

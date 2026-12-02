@@ -4,7 +4,7 @@ The homepage introduces Naya Baazar in Unn, Shamli. **Map Layout** in the header
 
 ## Shop bookings
 
-The map uses Main Account Software inventory for all 216 shops. The open map refreshes every two seconds while visible and when the tab comes back into focus. Green shops are available, yellow shops have a checkout hold or a payment awaiting approval, and red shops are booked. Grey shops are unavailable.
+The map uses Main Account Software inventory for all 216 shops. It refreshes every two seconds while visible and when the tab comes back into focus. Green shops are available, yellow shops have a verified payment awaiting approval, and red shops are booked. A temporary checkout hold appears grey until payment succeeds or the hold expires.
 
 Visitors select a shop and pay the amount set by a Super Admin in **Website Payment Amount** in Main Account Software. If a UPI QR expires, visitors can close Razorpay and choose **Get a fresh QR** on the booking screen. Accounts checks the original Razorpay order before reopening checkout. Verified payments go to Kuldeep Tomar for approval in **Plot Payments**.
 

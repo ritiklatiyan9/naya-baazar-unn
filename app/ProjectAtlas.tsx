@@ -44,6 +44,7 @@ function Brand({ onNavigate }: { onNavigate: () => void }) {
 
 function useData(watchInventory: boolean) {
   const [inventory, setInventory] = useState<Inventory>({});
+  const [checkoutHolds, setCheckoutHolds] = useState<Set<number>>(new Set());
   const [network, setNetwork] = useState<"loading" | "live" | "error">("loading");
   const [bookingEnabled, setBookingEnabled] = useState(false);
   const [bookingAmount, setBookingAmount] = useState<number | null>(null);
@@ -53,16 +54,19 @@ function useData(watchInventory: boolean) {
     try {
       const response = await fetch("/api/shops", { cache: "no-store", signal });
       if (!response.ok) throw new Error();
-      const data = await response.json() as { shops: { id: number; status: unknown }[]; bookingEnabled: boolean; amount: number; currency: string };
+      const data = await response.json() as { shops: { id: number; status: unknown; checkoutHeld?: boolean }[]; bookingEnabled: boolean; amount: number; currency: string };
       if (!Array.isArray(data.shops) || data.shops.length > mapIds.size) throw new Error();
       const next: Inventory = {};
+      const holds = new Set<number>();
       for (const row of data.shops) {
         if (!mapIds.has(row.id) || row.id in next || !isShopStatus(row.status)) throw new Error();
         next[row.id] = row.status;
+        if (row.status === "unavailable" && row.checkoutHeld === true) holds.add(row.id);
       }
       for (const id of mapIds) next[id] ??= "unavailable";
       if (signal?.aborted || sequence !== lastRefresh.current) return;
       setInventory(previous => plan.every(({ id }) => previous[id] === next[id]) ? previous : next);
+      setCheckoutHolds(previous => previous.size === holds.size && [...holds].every(id => previous.has(id)) ? previous : holds);
       const amount = data.currency === "INR" && isBookingAmount(data.amount) ? data.amount : null;
       setBookingEnabled(data.bookingEnabled === true && amount !== null);
       setBookingAmount(amount);
@@ -94,7 +98,7 @@ function useData(watchInventory: boolean) {
       document.removeEventListener("visibilitychange", poll);
     };
   }, [refresh, watchInventory]);
-  return { inventory, network, bookingEnabled, bookingAmount, refresh };
+  return { inventory, checkoutHolds, network, bookingEnabled, bookingAmount, refresh };
 }
 
 // ponytail: no backend; the enquiry opens WhatsApp prefilled and the visitor taps Send.
@@ -125,8 +129,8 @@ function Enquiry({onClose}:{onClose:()=>void}) {
   </dialog>;
 }
 
-function ShopSheet({ unit, status, canStart, bookingAmount, hasRequest, onClose, onBook }: {
-  unit: Unit; status?: ShopStatus; canStart: boolean; bookingAmount: number | null; hasRequest: boolean; onClose: () => void; onBook: () => void;
+function ShopSheet({ unit, status, checkoutHeld, canStart, bookingAmount, hasRequest, onClose, onBook }: {
+  unit: Unit; status?: ShopStatus; checkoutHeld: boolean; canStart: boolean; bookingAmount: number | null; hasRequest: boolean; onClose: () => void; onBook: () => void;
 }) {
   const panel = useRef<HTMLElement>(null);
   useEffect(() => { panel.current?.querySelector<HTMLElement>(".shop-title h3")?.focus({preventScroll:true}); },[unit.id]);
@@ -138,14 +142,15 @@ function ShopSheet({ unit, status, canStart, bookingAmount, hasRequest, onClose,
   return <aside ref={panel} className="shop-sheet card" aria-label="Shop details">
     <button type="button" className="icon-button shop-sheet-close" aria-label="Close shop details" onClick={onClose}><Icon name="close"/></button>
     <div className="shop-details">
-      <div className="shop-title"><h3 id="selected-shop-heading" tabIndex={-1}>{unitName(unit.id)}</h3><span className={"status-pill " + (status ?? "unknown")} aria-live="polite"><i/>{shopStatusLabel(status)}</span></div>
+      <div className="shop-title"><h3 id="selected-shop-heading" tabIndex={-1}>{unitName(unit.id)}</h3><span className={"status-pill " + (status ?? "unknown")} aria-live="polite"><i/>{checkoutHeld ? "Checkout in progress" : shopStatusLabel(status)}</span></div>
       <p className="shop-floor">{floorName(unit.floor)}</p>
       <div className="measure-heading"><Icon name="ruler" size={16}/> Internal dimensions</div>
       <dl className="measurements"><div><dt>Feet & inches</dt><dd>{numberText(unit.feet)}</dd></div><div><dt>Metres</dt><dd>{unit.metres} m</dd></div></dl>
       <p className="dimension-note">{unit.irregular ? "Irregular outline. Spans enclose the shop and include recesses." : "Approximate internal spans, short side first."}</p>
       {canStart && !hasRequest && bookingAmount !== null && <button type="button" className="primary-button shop-booking-button" onClick={onBook}>Book for {formatBookingAmount(bookingAmount)}</button>}
       {hasRequest && <button type="button" className="primary-button shop-booking-button" onClick={onBook}>Check or continue booking</button>}
-      {status === "pending" && !hasRequest && <p className="shop-booking-note">This shop is reserved while payment or approval is pending.</p>}
+      {checkoutHeld && !hasRequest && <p className="shop-booking-note">This shop is temporarily reserved for checkout.</p>}
+      {status === "pending" && !hasRequest && <p className="shop-booking-note">Payment has been received. This booking is awaiting approval.</p>}
       {status === "available" && !canStart && !hasRequest && <p className="shop-booking-note">Online booking is temporarily unavailable.</p>}
     </div>
   </aside>;
@@ -162,7 +167,7 @@ export default function ProjectAtlas({ children }: { children: ReactNode }) {
   const [requests, setRequests] = useState<Record<number, string | undefined>>({});
   const onHome = pathname === routes.home;
   const inLayout = pathname === routes.plans;
-  const { inventory, network, bookingEnabled, bookingAmount, refresh } = useData(inLayout);
+  const { inventory, checkoutHolds, network, bookingEnabled, bookingAmount, refresh } = useData(inLayout);
   const inModel = inLayout && modelPath === pathname;
   const planViewHref = "#layout";
   const sheetUnit = inLayout ? plan.find(u=>u.id===selected) : undefined;
@@ -174,7 +179,7 @@ export default function ProjectAtlas({ children }: { children: ReactNode }) {
   }, []);
   function canStartBooking(id: number) {
     return network === "live" && bookingEnabled &&
-      (inventory[id] === "available" || (inventory[id] === "pending" && Boolean(requests[id])));
+      (inventory[id] === "available" || (checkoutHolds.has(id) && Boolean(requests[id])));
   }
   useEffect(() => {
     let previousModel: boolean | undefined;
@@ -261,7 +266,7 @@ export default function ProjectAtlas({ children }: { children: ReactNode }) {
       </section>}
       {children}
       </div>
-      {sheetUnit && <ShopSheet unit={sheetUnit} status={inventory[sheetUnit.id]}
+      {sheetUnit && <ShopSheet unit={sheetUnit} status={inventory[sheetUnit.id]} checkoutHeld={checkoutHolds.has(sheetUnit.id)}
         canStart={canStartBooking(sheetUnit.id)} bookingAmount={bookingAmount} hasRequest={Boolean(requests[sheetUnit.id])}
         onClose={closeShop} onBook={() => setCheckoutId(sheetUnit.id)} />}
     </main>

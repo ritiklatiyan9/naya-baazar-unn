@@ -81,9 +81,11 @@ export async function handleApi(request, env, publicOrigin = new URL(request.url
         : { Accept: "application/json" },
       body,
       cache: "no-store",
-      redirect: "error",
+      redirect: "manual",
       signal: AbortSignal.timeout(route.method === "GET" ? 7000 : 25000),
     });
+    // Never send booking details to a redirect destination.
+    if (response.status >= 300 && response.status < 400) return error(503, message);
     const data = await response.json();
     if (response.status >= 500) return error(503, message);
     return Response.json(data, { status: response.status, headers });

@@ -12,7 +12,7 @@ Visitors select an available shop on the plan and pay ₹1,00,000 through Razorp
 
 1. Import the project repository into Vercel. Use the folder containing this README and `package.json` as the **Root Directory**. This is `naya-baazar` when importing the containing workspace, or `.` when importing this folder as the repository.
 2. Select the **Next.js** preset and Node.js **24.x**. The included `vercel.json` runs `npm run build:vercel`. Keep the default output directory.
-3. In **Settings → Environment Variables**, set the server-side variable `ACCOUNTS_API_URL` to the HTTPS base URL of the Main Account Software API. Use the appropriate Accounts environment for **Production** and each preview environment.
+3. The public `nayabaazar.com` domains use the production Accounts API by default. To connect a preview or override the API origin, set the server-side `ACCOUNTS_API_URL` for that environment in **Settings → Environment Variables**.
 4. Deploy after the Accounts API booking routes are available. Open **Map Layout** and confirm the displayed inventory matches **Plot Payments** for Naya Baazar Unn Commercial.
 
 ## Run the Vercel application locally

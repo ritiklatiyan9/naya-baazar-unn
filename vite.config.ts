@@ -17,7 +17,7 @@ const managedLinux = readExecutionProfile() === "managed-linux";
 
 const localBindingConfig = {
   main: "./worker/index.ts",
-  secrets: { required: ["DATABASE_URL"] },
+  secrets: { required: ["ACCOUNTS_API_URL"] },
   compatibility_flags: ["nodejs_compat"],
   d1_databases: d1
     ? [

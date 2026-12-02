@@ -1,7 +1,8 @@
 import * as T from "three";
+import type { ShopStatus } from "../../lib/shop-booking";
 
 export type Floor = "ground" | "first";
-export type Booking = "available" | "booked";
+export type Booking = ShopStatus;
 export type Unit = { id: number; outline: T.Vector2[]; centre: T.Vector2 };
 export const levelHeight = 3.65;
 

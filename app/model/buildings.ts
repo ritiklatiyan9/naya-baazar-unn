@@ -17,8 +17,12 @@ const shades = {
   ...facadeFinish,
   fasciaShadow: "#676560",
 };
-const available = new T.Color("#88b697");
-const booked = new T.Color("#ce756d");
+const availabilityColors: Record<Booking, T.Color> = {
+  available: new T.Color("#88b697"),
+  pending: new T.Color("#ffcf52"),
+  booked: new T.Color("#ce756d"),
+  unavailable: new T.Color("#b4b7b0"),
+};
 const unreported = new T.Color("#d8d5cb");
 
 /** Painted sand-float render; `floor` puts a different finish on upward faces of the same mesh. */
@@ -253,7 +257,7 @@ export function buildStorey(units: Unit[], floor: Floor, onMaterialsReady?: () =
     setAvailabilityVisible(show: boolean) { overlay.visible = show; },
     color(status: Record<number, Booking>) {
       ranges.forEach(({ id, start, count }) => {
-        const c = status[id] === "booked" ? booked : status[id] === "available" ? available : unreported;
+        const c = availabilityColors[status[id]] ?? unreported;
         for (let i = start; i < start + count; i++) colors.setXYZ(i, c.r, c.g, c.b);
       });
       colors.needsUpdate = true;

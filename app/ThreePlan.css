@@ -398,6 +398,7 @@
   gap: 0.42rem;
 }
 .three-legend {
+  flex-wrap: wrap;
   gap: 1rem;
   font-size: 0.85rem;
   font-weight: 550;
@@ -410,9 +411,17 @@
   background: #8bac93;
   border: 1px solid #628569;
 }
-.three-legend span + span i {
+.three-legend .three-pending i {
+  background: #ffcf52;
+  border-color: #916705;
+}
+.three-legend .three-booked i {
   background: #c87870;
   border-color: #a95950;
+}
+.three-legend .three-unavailable i {
+  background: #b4b7b0;
+  border-color: #72746e;
 }
 .three-bottom {
   border-top: 1px solid #d6d4c8;

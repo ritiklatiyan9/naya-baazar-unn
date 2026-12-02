@@ -4,6 +4,7 @@ import { useEffect, useId, useRef, useState } from "react";
 import type { FormEvent } from "react";
 import type { CameraView, ModelState, WalkthroughPlayback, createViewer } from "./model/viewer";
 import type { Booking, Floor } from "./model/geometry";
+import { shopStatusLabel } from "../lib/shop-booking";
 import { walkthroughs } from "./model/walkthrough";
 import { ambientTrack, createAmbience } from "./ambientSound";
 import { Icon } from "./icons";
@@ -441,15 +442,10 @@ export default function ThreePlan(props: Props) {
           <span className="three-switch" aria-hidden="true" />
           Show availability
         </label>
-        {availability && <div className="three-legend">
-          <span>
-            <i />
-            Available
-          </span>
-          <span>
-            <i />
-            Booked
-          </span>
+        {availability && <div className="three-legend" aria-label="Shop availability legend">
+          {(["available", "pending", "booked", "unavailable"] as const).map(status => <span key={status} className={`three-${status}`}>
+            <i />{shopStatusLabel(status)}
+          </span>)}
         </div>}
         {phase === "ready" && !tour && <button className="three-activity" type="button" onClick={() => setActivity(playing => !playing)}>
           <Glyph name={activity ? "pause" : "play"} />{activity ? "Pause activity" : "Play activity"}

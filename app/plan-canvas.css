@@ -190,7 +190,9 @@
 .pc-legend span { display: inline-flex; align-items: center; gap: .45rem; color: var(--pc-muted); font-size: .875rem; }
 .pc-legend i { display: inline-block; width: .62rem; height: .62rem; border-radius: 2px; }
 .pc-available { background: #adcea9; border: 1px solid #50765c; }
-.pc-booked { background: #e3a59b; border: 1px solid #97564d; }
+.pc-pending { background: #ffcf52; border: 1px solid #916705; }
+.pc-booked { background: #df8781; border: 1px solid #994244; }
+.pc-unavailable { background: #d1d1cc; border: 1px solid #72746e; }
 
 .pc-dialog {
   box-sizing: border-box;
@@ -247,7 +249,7 @@
 }
 
 .pc-picked { display: flex; align-items: center; justify-content: center; gap: .35rem .8rem; flex-wrap: wrap; padding: .65rem .8rem; background: var(--pc-control); border-top: 1px solid var(--pc-line); color: var(--pc-ink); font-size: .85rem; }
-.pc-picked-status { text-transform: capitalize; }
+.pc-picked button { min-height: 44px; padding: .4rem .65rem; text-decoration: underline; text-underline-offset: .2em; }
 
 @media (prefers-reduced-motion: no-preference) {
   .pc-card button { transition: background-color .18s ease, color .18s ease; }

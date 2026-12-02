@@ -5,7 +5,9 @@
 .nb-plan .nb-shop { cursor:pointer; outline:none }
 .nb-plan .nb-unit { fill:#e0e5df;stroke:#687b71;stroke-width:1.5px;stroke-linejoin:round }
 .nb-plan .nb-shop[data-status="available"] .nb-unit {fill:var(--shop-available-fill,#adcea9);stroke:var(--shop-available-outline,#50765c)}
-.nb-plan .nb-shop[data-status="booked"] .nb-unit {fill:var(--shop-booked-fill,#e3a59b);stroke:var(--shop-booked-outline,#97564d)}
+.nb-plan .nb-shop[data-status="pending"] .nb-unit {fill:#ffcf52;stroke:#916705}
+.nb-plan .nb-shop[data-status="booked"] .nb-unit {fill:var(--shop-booked-fill,#df8781);stroke:var(--shop-booked-outline,#994244)}
+.nb-plan .nb-shop[data-status="unavailable"] .nb-unit {fill:#d1d1cc;stroke:#72746e}
 .nb-plan .nb-shop:hover .nb-unit,.nb-plan .nb-shop:focus-visible .nb-unit,.nb-plan .nb-shop[data-selected="true"] .nb-unit {stroke:#173e36;stroke-width:7px}
 .nb-plan .nb-shop-label {font-variant-numeric:tabular-nums;font-weight:650;fill:#183e30}
 .nb-plan .nb-shop[data-status="booked"] .nb-shop-label {fill:#662b27}
